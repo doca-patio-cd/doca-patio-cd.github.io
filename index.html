@@ -8,8 +8,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&display=swap">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#12161c);--ink:light-dark(#161616,#eef2f7);--mut:light-dark(#525a66,#a9b3c0);--line:light-dark(#ccd4de,#36404c);--field:light-dark(#fff,#1b212a);--slab:light-dark(#0b4ea2,#1a5fb8);--warn:light-dark(#b3261e,#ff9d94);--zone:light-dark(#edf3fb,#1a212b)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root{color-scheme:light;--bg:#fff;--ink:#161616;--mut:#525a66;--line:#ccd4de;--field:#fff;--slab:#0b4ea2;--warn:#b3261e;--zone:#edf3fb}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#12161c;--ink:#eef2f7;--mut:#a9b3c0;--line:#36404c;--field:#1b212a;--slab:#1a5fb8;--warn:#ff9d94;--zone:#1a212b}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#12161c;--ink:#eef2f7;--mut:#a9b3c0;--line:#36404c;--field:#1b212a;--slab:#1a5fb8;--warn:#ff9d94;--zone:#1a212b}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif}
 h1,h2{font-family:"Barlow Condensed","Arial Narrow",sans-serif;line-height:1.05;margin:0}
@@ -43,7 +44,7 @@ header label{font-weight:600;font-size:15px}
 <header><div class="in"><h1>Doca pátio</h1><label for="vdate">Data da visão<input id="vdate" inputmode="numeric" maxlength="8" placeholder="dd/mm/aa" data-date></label></div></header>
 <div id="day">
 <style>
-#net{display:block;width:100%;min-height:40px;padding:6px 16px;border:0;border-radius:0;background:var(--zone);font-size:15px;text-align:center}#net.off{background:light-dark(#fff1d6,#3a2c10)}#net.err{color:var(--warn)}
+#net{display:block;width:100%;min-height:40px;padding:6px 16px;border:0;border-radius:0;background:var(--zone);font-size:15px;text-align:center}#net.err{color:var(--warn)}
 #conn{background:var(--zone);padding:16px;border-radius:8px;margin-top:14px;display:grid;gap:12px;max-width:640px}#conn label{font-weight:600;font-size:15px}#conn div{display:flex;flex-wrap:wrap;gap:8px}
 </style>
 <button id="net" aria-expanded="false" aria-live="polite" hidden></button>
@@ -87,12 +88,12 @@ main{padding-block:14px 24px;gap:24px}section+section{margin-top:26px}
 .open>[data-k=c]{grid-area:2/2/3/4}.open>.x{grid-area:2/4;visibility:visible}.open .why{display:flex;grid-area:3/1/4/5}.open>.done{display:block;grid-area:4/1/5/5;background:var(--slab);border-color:var(--slab);color:#fff}
 .row.y.open{grid-template-columns:minmax(0,1fr) 104px 48px}
 .y.open>[data-k=c]{grid-area:2/1/3/3}.y.open>.x{grid-area:2/3}.y.open>.loc{grid-area:3/1/4/4}.y.open .why{grid-area:4/1/5/4}.y.open>.done{grid-area:5/1/6/4}
-#freebox:not(.none){display:block;margin-top:14px;color:var(--mut);font-size:15px}#free{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin-top:8px}#free button{padding:0;border:1px solid var(--line);color:var(--ink);font:700 22px "Barlow Condensed",sans-serif}
+#freebox{display:block;margin:8px 0 10px;color:var(--mut);font-size:15px}#free{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin-top:8px}#free button{padding:0;border:1px solid var(--line);color:var(--ink);font:700 22px "Barlow Condensed",sans-serif}#free button.on{background:var(--slab);border-color:var(--slab);color:#fff}
 #bAdd{width:100%}
 }
 </style>
 <main class="in"><div>
-<section><h2>Docas</h2><div class="row head"><span>Doca</span><span>Carga</span><span>Cliente</span><span>Data</span><span>✅</span><span></span></div><div id="docks"></div><div id="freebox"><p>Docas livres: toque para preencher</p><div id="free"></div></div></section>
+<section><h2>Docas</h2><div id="freebox"><p>Toque para preencher. Azul: ocupada.</p><div id="free"></div></div><div class="row head"><span>Doca</span><span>Carga</span><span>Cliente</span><span>Data</span><span>✅</span><span></span></div><div id="docks"></div></section>
 <section><h2>Pátio</h2><div class="row y head"><span>Carga</span><span>Cliente</span><span>Frente doca</span><span>Data</span><span>✅</span><span></span></div><div id="yard"></div><button id="bAdd">Adicionar cargas no pátio</button></section>
 </div>
 <style>
@@ -181,7 +182,7 @@ let S,undo=[];
 let kept=true;
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));kept=true}catch{kept=false}};
 const push=()=>{undo.push(JSON.stringify(S));if(undo.length>30)undo.shift();$('bUndo').disabled=false};
-const say=(t)=>{$('msg').textContent=t};
+let sayT=0;const say=t=>{$('msg').textContent=t;clearTimeout(sayT);if(t)sayT=setTimeout(()=>{$('msg').textContent=''},9000)};
 const motivos=()=>[...new Set([...MOT,...(S?recs(S):[]).map(r=>clean(r.m)),...Object.values(H).flatMap(x=>recs(x).map(r=>clean(r.m)))])].filter(Boolean);
 let ML=[];
 const motSel=(v,at)=>`<select ${at} aria-label="Motivo"><option value="">Sem motivo</option>${[...new Set([...ML,clean(v)])].filter(Boolean).map(o=>`<option${o===clean(v)?' selected':''}>${esc(o)}</option>`).join('')}<option value="__">Outro motivo...</option></select>`;
@@ -204,7 +205,7 @@ const more=v=>{$('more').hidden=!v;$('bMore').setAttribute('aria-expanded',v);$(
 $('bMore').onclick=()=>more($('more').hidden);
 $('bPick').addEventListener('click',()=>{if(small.matches){more(false);scrollTo(0,0)}});for(const i of ['bPaste','bNet'])$(i).addEventListener('click',()=>{if(small.matches){more(false);scrollTo(0,0)}});$('bToday').addEventListener('click',()=>{if(small.matches)more(false)});
 $('bSend').onclick=()=>{if(saveDay())say('Verificação guardada. Depois de enviar, toque em Nova verificação para zerar.')};
-$('free').onclick=e=>{const d=e.target.dataset.fd;if(d)openRow('d'+d,true)};
+$('free').onclick=e=>{const d=e.target.dataset.fd;if(d)openRow('d'+d,!filled(S.docks.find(r=>r.id===d)))};
 small.addEventListener('change',place);
 function draw(keep){
  if(keep!==true)openK='';
@@ -220,7 +221,7 @@ function sync(){
   e.querySelector('[data-k=n]').classList.toggle('dup',cnt[r.n]>1);e.querySelector('.ok').setAttribute('aria-pressed',r.ok);const n=seen[r.n]||0;const tag=r.n&&n?(n+1)+'º dia na visão':'';e.querySelector('.tag').textContent=tag;
   const inf=[esc(r.d),r.l?'Frente doca '+esc(up(r.l)):'',esc(clean(r.m)),tag?`<em>${tag}</em>`:''].filter(Boolean).join(' · ');
   e.querySelector('.sum').innerHTML=filled(r)?`<strong>${esc(r.n)||'Sem número'}</strong> ${esc(up(r.c))||(r.n?'<em>Sem cliente</em>':'')}<small>${inf||'Toque para completar'}</small>`:'Toque para preencher'});
- const fr=S.docks.filter(r=>!filled(r));$('freebox').classList.toggle('none',!fr.length);$('free').innerHTML=fr.map(r=>`<button data-fd="${esc(r.id)}" aria-label="Preencher doca ${esc(r.id)}">${esc(r.id)}</button>`).join('');
+ $('free').innerHTML=S.docks.map(r=>{const f=filled(r);return `<button data-fd="${esc(r.id)}" class="${f?'on':''}" aria-label="Doca ${esc(r.id)}, ${f?'ocupada':'livre'}">${esc(r.id)}</button>`}).join('');
  $('bSend').href='https://wa.me/?text='+encodeURIComponent(wpp(S));
  const occ=S.docks.filter(filled).length,yd=S.yard.filter(filled).length,pend=all.filter(r=>filled(r)&&!r.ok).length,dup=Object.keys(cnt).filter(k=>cnt[k]>1);
  $('stats').innerHTML=[[occ,'ocupadas'],[S.docks.length-occ,'livres'],[yd,'no pátio'],[pend,'sem ✅',pend]].map(([n,t,b])=>`<span class="${b?'bad':''}"><b>${n}</b>${t}</span>`).join('')+(dup.length?`<span class="bad dupm"><b>!</b>Carga repetida: ${esc(dup.join(', '))}</span>`:'');
