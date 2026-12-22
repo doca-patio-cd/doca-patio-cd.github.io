@@ -1,0 +1,85 @@
+/**
+ * DOCA PÁTIO: banco de dados na planilha do Google.
+ * 1) Execute a função "configurar" uma vez. Ela cria as abas e o código de acesso.
+ * 2) Implante como App da Web (Executar como: Eu | Quem pode acessar: Qualquer pessoa).
+ */
+const ABA = 'Visões', ABA_LOG = 'Alterações', ABA_ACESSO = 'Acesso';
+const COLS = ['Chave', 'Data da visão', 'Tipo', 'Local', 'Carga', 'Cliente', 'Data', 'Status', 'Motivo', 'Atualizado em', 'Por', 'Criado em'];
+const COLS_LOG = ['Quando', 'Por', 'Ação', 'Data da visão', 'Local', 'Carga', 'Antes', 'Depois'];
+
+function configurar() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet(), p = PropertiesService.getScriptProperties();
+  p.setProperty('PLANILHA', ss.getId());
+  let cod = p.getProperty('CODIGO');
+  if (!cod) { cod = Utilities.getUuid().replace(/-/g, '').slice(0, 16); p.setProperty('CODIGO', cod); }
+  const v = aba_(ss, ABA, COLS), l = aba_(ss, ABA_LOG, COLS_LOG);
+  v.getRange('A:A').setNumberFormat('@'); v.getRange('F:F').setNumberFormat('@'); v.getRange('I:I').setNumberFormat('@');
+  v.getRange('B2:B').setNumberFormat('dd/mm/yyyy'); v.getRange('G2:G').setNumberFormat('dd/mm/yyyy');
+  v.getRange('J2:J').setNumberFormat('dd/mm/yyyy hh:mm'); v.getRange('L2:L').setNumberFormat('dd/mm/yyyy hh:mm');
+  l.getRange('A2:A').setNumberFormat('dd/mm/yyyy hh:mm'); l.getRange('D2:D').setNumberFormat('dd/mm/yyyy');
+  v.hideColumns(1);
+  const a = ss.getSheetByName(ABA_ACESSO) || ss.insertSheet(ABA_ACESSO);
+  a.getRange(1, 1, 2, 2).setValues([['Código de acesso', cod], ['Aviso', 'Quem tem este código lê e altera os dados. Passe só para a equipe.']]);
+}
+
+function aba_(ss, nome, cols) {
+  const s = ss.getSheetByName(nome) || ss.insertSheet(nome);
+  s.getRange(1, 1, 1, cols.length).setValues([cols]).setFontWeight('bold').setBackground('#0b4ea2').setFontColor('#ffffff');
+  s.setFrozenRows(1);
+  return s;
+}
+
+function doGet() { return ContentService.createTextOutput('Doca pátio: conexão ativa.'); }
+
+function doPost(e) {
+  try {
+    const q = JSON.parse(e.postData.contents), p = PropertiesService.getScriptProperties();
+    if (!p.getProperty('CODIGO') || q.k !== p.getProperty('CODIGO')) { Utilities.sleep(1000); return resp_({ ok: false, erro: 'codigo' }); }
+    const lock = LockService.getScriptLock();
+    lock.waitLock(20000); // um aparelho grava por vez
+    try {
+      const ss = SpreadsheetApp.openById(p.getProperty('PLANILHA')), s = ss.getSheetByName(ABA);
+      if (q.grava && q.grava.length) { gravar_(ss, s, q.grava.slice(0, 5000), texto_(q.por, 40)); SpreadsheetApp.flush(); }
+      return resp_({ ok: true, dias: ler_(ss, s, q.dia, q.desde) });
+    } finally { lock.releaseLock(); }
+  } catch (err) { return resp_({ ok: false, erro: String(err) }); }
+}
+
+function resp_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
+function texto_(v, n) { return String(v == null ? '' : v).replace(/\s+/g, ' ').replace(/^[=+\-@\s]+/, '').trim().slice(0, n || 120); }
+function dia_(v, tz) { return v instanceof Date ? Utilities.formatDate(v, tz, 'yyyy-MM-dd') : (/^\d{4}-\d\d-\d\d$/.test(v) ? v : ''); }
+function dados_(s) { const n = s.getLastRow() - 1; return n > 0 ? s.getRange(2, 1, n, COLS.length).getValues() : []; }
+
+function gravar_(ss, s, lista, por) {
+  const tz = ss.getSpreadsheetTimeZone(), agora = new Date(), atual = dados_(s), idx = {}, novas = [], apagar = [], log = [];
+  atual.forEach((r, i) => idx[r[0]] = i);
+  const visto = r => r ? [r[4], r[5], dia_(r[6], tz), r[3], r[7], r[8]].map(x => String(x)).join(' | ') : '';
+  const unica = {}; lista.forEach(o => unica[o.dia + '|' + o.s] = o);
+  Object.keys(unica).map(k => unica[k]).forEach(o => {
+    if (!/^\d{4}-\d\d-\d\d$/.test(o.dia) || !/^(D\d{2}|P[\w-]{1,40})$/.test(o.s)) return;
+    const k = o.dia + '|' + o.s, i = idx[k], velha = i === undefined ? null : atual[i];
+    if (o.x) { // linha limpa no aplicativo
+      if (velha) { apagar.push(i + 2); delete idx[k]; log.push([agora, por, 'Removeu', o.dia, velha[3], velha[4], visto(velha), '']); }
+      return;
+    }
+    const doca = o.s[0] === 'D', l = texto_(o.l, 40);
+    const r = [k, o.dia, doca ? 'DOCA' : 'PÁTIO', doca ? 'DOCA ' + o.s.slice(1) : (l ? 'FRENTE DOCA ' + l : ''), texto_(o.n, 20), texto_(o.c), dia_(o.d, tz), o.ok ? 'OK' : 'PENDENTE', texto_(o.m), agora, por, velha ? velha[11] : agora];
+    if (velha && visto(velha) === visto(r)) return; // nada mudou
+    log.push([agora, por, velha ? 'Editou' : 'Incluiu', o.dia, r[3], r[4], visto(velha), visto(r)]);
+    if (velha) { s.getRange(i + 2, 1, 1, COLS.length).setValues([r]); atual[i] = r; }
+    else { novas.push(r); }
+  });
+  if (novas.length) s.getRange(s.getLastRow() + 1, 1, novas.length, COLS.length).setValues(novas);
+  apagar.sort((a, b) => b - a).forEach(n => s.deleteRow(n));
+  if (log.length) { const g = ss.getSheetByName(ABA_LOG); g.getRange(g.getLastRow() + 1, 1, log.length, COLS_LOG.length).setValues(log); }
+}
+
+function ler_(ss, s, dia, desde) {
+  const tz = ss.getSpreadsheetTimeZone(), out = {};
+  dados_(s).forEach(r => {
+    const m = /^(\d{4}-\d\d-\d\d)\|(.+)$/.exec(r[0]);
+    if (!m || !(m[1] === dia || (desde && m[1] >= desde))) return;
+    (out[m[1]] = out[m[1]] || []).push({ s: m[2], l: m[2][0] === 'P' ? String(r[3]).replace(/^FRENTE DOCA /, '') : '', n: String(r[4]), c: String(r[5]), d: dia_(r[6], tz), ok: r[7] === 'OK', m: String(r[8]) });
+  });
+  return out;
+}
